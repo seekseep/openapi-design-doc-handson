@@ -5,6 +5,8 @@ title: Excel の準備
 
 # Excel の準備
 
+![ZIP のブロックを外し、コンテンツの有効化を押すと、.xlsm のマクロが動く](./images/00-thumbnail.svg)
+
 第 1 章では、マクロ入りの Excel ブック（`.xlsm`）を使います。開いてマクロを動かせるように準備します。
 
 ## 使える Excel
