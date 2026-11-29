@@ -5,6 +5,8 @@ title: Node.js の準備
 
 # Node.js の準備
 
+![Node.js（LTS）と VS Code を入れると、第 2 章で型を作る準備ができる](./images/00-thumbnail.svg)
+
 第 2 章では、OpenAPI から TypeScript の型を作ります。そのために Node.js（npm）とエディタを入れます。第 1 章（Excel）だけ進める場合は不要です。
 
 ## Node.js を入れる
