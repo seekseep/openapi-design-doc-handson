@@ -54,6 +54,12 @@ const sheetClient = readFileSync(
   'utf8',
 );
 
+// `::::debugdemo` のデバッガーの操作（1 手ずつ進める）の client。全ページに inline 注入。
+const debugClient = readFileSync(
+  fileURLToPath(new URL('./src/scripts/debug-client.js', import.meta.url)),
+  'utf8',
+);
+
 // `::preview` のライブプレビュー再読み込みボタンの client。全ページに inline 注入。
 const previewClient = readFileSync(
   fileURLToPath(new URL('./src/scripts/preview-client.js', import.meta.url)),
@@ -133,6 +139,8 @@ export default defineConfig({
         './src/styles/faq.css',
         './src/styles/platform.css',
         './src/styles/sheet.css',
+        './src/styles/gbrowser.css',
+        './src/styles/debug.css',
         './src/styles/cards.css',
       ],
       // `:::code` が付けた startLineNumber / startNewLineNumber を読んで
@@ -153,6 +161,8 @@ export default defineConfig({
         { tag: 'script', content: platformClient },
         // `::::sheetdemo` / `::sheetcode` のシート表示の client。
         { tag: 'script', content: sheetClient },
+        // `::::debugdemo` のデバッガーの操作の client。
+        { tag: 'script', content: debugClient },
       ],
       defaultLocale: 'root',
       locales: {

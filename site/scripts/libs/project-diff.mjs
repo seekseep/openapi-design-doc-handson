@@ -16,12 +16,21 @@
  *   ::diff{file="..." by="command"}    … 本文のコマンドが作った・書き換えた結果を見せるだけの差分。
  *       見出しを「`...` が作られる／が変わる／が消える」にして、手で書く手順と見分けられるようにする。
  *   ::diff{file="..." context="5"}      … 変更の前後に何行出すか（既定 3）。
+ *   ::diff{file="..." from="none"}     … 比べる相手を持たない（全部の行が `+`）。
  *
  *   ::tree
  *     … この節を終えたときのプロジェクトのディレクトリツリー。前の節と比べて
  *       追加したファイルを緑（ins）、変更したファイルを強調（mark）で示し、行末に印を付ける。
  *       消したファイルは末尾にまとめて出す。
  *   ::tree{from="<sec>/<lec>"}          … 比べる相手の節を指定する。
+ *   ::tree{from="none"}                 … 比べる相手を持たない（章の最初で別のアプリを作り始める節）。
+ *       作成・変更の印を付けない。
+ *   ::tree[見出し]                      … エディタのヘッダの文言（既定は ZIP の中のルートフォルダ名）。
+ *
+ * example 方式の節（`<lec>/example/` を持つ。静的ブラウザアプリ・Office マクロ系）では、配るのは example/ の
+ * 中身だけなので、::tree も example/ の中だけを出し、パスは ZIP を展開したフォルダから数える
+ * （`example/main.js` は `main.js`、エディタの題は `game` などのルートフォルダ名）。::diff も同じで、
+ * file="main.js" とも file="example/main.js" とも書け、見出しには `main.js` と出す。
  *
  * 本文にコードを二重に書かないための仕掛け。サンプルを直せば本文の差分も自動で追従する。
  */
@@ -32,7 +41,7 @@ import path from 'node:path';
 import { structuredPatch } from 'diff';
 
 import { lsProjectFiles } from './git.mjs';
-import { previousProjectLecture } from './lectures.mjs';
+import { exampleZipRootOf, isExampleLecture, previousProjectLecture } from './lectures.mjs';
 import { isTreeHidden, zipRootFor } from './naming.mjs';
 import { ROOT } from './paths.mjs';
 
@@ -49,6 +58,9 @@ const LANG_BY_EXT = new Map([
   ['.css', 'css'],
   ['.html', 'html'],
   ['.sh', 'sh'],
+  // Office マクロ系（example/vba/*.bas・example/gas/*.gs）。sentinels.mjs の CODE_EXT と同じ
+  ['.bas', 'vb'],
+  ['.gs', 'js'],
 ]);
 
 const LANG_BY_NAME = new Map([
@@ -92,23 +104,30 @@ function normalizeLectureRef(ref) {
 }
 
 function baseLectureOf(lectureRel, from) {
+  if (from === 'none') return null;
   return from ? normalizeLectureRef(from) : previousProjectLecture(lectureRel);
 }
 
 /** ::diff を展開した Markdown を返す。展開できなければ null（呼び出し側が警告する）。 */
 export async function buildDiffBlock({ lectureRel, attrs, label, where, headingLevel = 3 }) {
-  const file = String(attrs.file ?? '').trim();
-  if (!file || file.split('/').some((seg) => seg === '..')) {
+  const given = String(attrs.file ?? '').trim();
+  if (!given || given.split('/').some((seg) => seg === '..')) {
     console.warn(`[sentinels] ::diff needs file="<path>" in ${where} (skipped)`);
     return null;
   }
+  // example 方式では example/ から数えたパスでも、ZIP の中のパスでも書ける。読むのはレクチャーからのパス、
+  // 見出しとコードの題に出すのは ZIP の中のパス（学習者のフォルダでの場所）。
+  const example = isExampleLecture(lectureRel);
+  const file = example && !given.startsWith('example/') ? `example/${given}` : given;
+  const shown = example ? file.replace(/^example\//, '') : file;
+  const fromFile = attrs.fromFile && example && !String(attrs.fromFile).startsWith('example/') ? `example/${attrs.fromFile}` : attrs.fromFile;
   const baseRel = baseLectureOf(lectureRel, attrs.from);
   const current = await readOrNull(path.join(ROOT, ...lectureRel.split('/'), ...file.split('/')));
   const previous =
     attrs.base === 'generated'
       ? await readOrNull(path.join(ROOT, ...lectureRel.split('/'), 'generated', ...file.split('/')))
       : baseRel
-        ? await readOrNull(path.join(ROOT, ...baseRel.split('/'), ...String(attrs.fromFile ?? file).split('/')))
+        ? await readOrNull(path.join(ROOT, ...baseRel.split('/'), ...String(fromFile ?? file).split('/')))
         : null;
   if (current === null && previous === null) {
     console.warn(`[sentinels] ::diff file not found: ${file} in ${where} (skipped)`);
@@ -120,7 +139,7 @@ export async function buildDiffBlock({ lectureRel, attrs, label, where, headingL
   }
 
   const context = /^\d+$/.test(String(attrs.context ?? '')) ? Number(attrs.context) : 3;
-  const patch = structuredPatch(file, file, previous ?? '', current ?? '', '', '', { context });
+  const patch = structuredPatch(shown, shown, previous ?? '', current ?? '', '', '', { context });
   const lang = langOf(file);
   const blocks = [];
   patch.hunks.forEach((hunk, i) => {
@@ -132,7 +151,7 @@ export async function buildDiffBlock({ lectureRel, attrs, label, where, headingL
     const newOffset = Math.max(1, hunk.newStart);
     blocks.push(
       [
-        `:::code${note}{filepath="${file}" offset=${offset} newOffset=${newOffset}}`,
+        `:::code${note}{filepath="${shown}" offset=${offset} newOffset=${newOffset}}`,
         fence + lang,
         ...lines,
         fence,
@@ -147,14 +166,19 @@ export async function buildDiffBlock({ lectureRel, attrs, label, where, headingL
       : current === null
         ? byCommand ? 'が消える' : 'を削除する'
         : byCommand ? 'が変わる' : 'を変更する';
-  const heading = `${'#'.repeat(headingLevel)} \`${file}\` ${action}`;
+  const heading = `${'#'.repeat(headingLevel)} \`${shown}\` ${action}`;
   return [heading, ...blocks].join('\n\n');
 }
 
-/** レクチャー相対のプロジェクトファイル一覧（ツリーに出すものだけ）。 */
+/**
+ * ツリーに出すファイルの一覧。返すパスは読む場所の root（project 方式はレクチャー、example 方式は
+ * `<lec>/example`）から数える。example 方式は example/ の中だけ（配布 ZIP と同じ範囲）。
+ */
 async function projectFiles(lectureRel) {
-  const files = await lsProjectFiles(ROOT, lectureRel);
-  return files.map((f) => path.posix.relative(lectureRel, f)).filter((rel) => !isTreeHidden(rel));
+  const root = isExampleLecture(lectureRel) ? `${lectureRel}/example` : lectureRel;
+  const files = await lsProjectFiles(ROOT, root);
+  const rels = files.map((f) => path.posix.relative(root, f));
+  return { root, rels: root === lectureRel ? rels.filter((rel) => !isTreeHidden(rel)) : rels };
 }
 
 /** パスの一覧から木構造を作る。 */
@@ -231,12 +255,14 @@ function displayText(rel, buf) {
  * 左のツリーでファイルを選ぶと、右に中身が出る。前の節と比べて足したファイルには「作成」、
  * 変えたファイルには「変更」の印が付き、変えたファイルでは足した行に色が付く。
  */
-export async function buildTreeBlock({ lectureRel, sec, lec, attrs }) {
-  const files = await projectFiles(lectureRel);
+export async function buildTreeBlock({ lectureRel, sec, lec, attrs, label = '' }) {
+  const { root: curRoot, rels: files } = await projectFiles(lectureRel);
   if (files.length === 0) return null;
-  const baseRel = baseLectureOf(lectureRel, attrs.from);
-  const baseFiles = baseRel ? new Set(await projectFiles(baseRel)) : new Set();
-  const read = (lecRel, rel) => readFile(path.join(ROOT, ...lecRel.split('/'), ...rel.split('/')));
+  const baseLecture = baseLectureOf(lectureRel, attrs.from);
+  const base = baseLecture ? await projectFiles(baseLecture) : null;
+  const baseRel = base ? base.root : null;
+  const baseFiles = base ? new Set(base.rels) : new Set();
+  const read = (dirRel, rel) => readFile(path.join(ROOT, ...dirRel.split('/'), ...rel.split('/')));
 
   // エディタのファイル一覧と同じ並び（フォルダが先、同じフォルダの中は名前順）
   const sortKey = (rel) => rel.split('/').map((seg, i, all) => (i < all.length - 1 ? `0${seg}` : `1${seg}`)).join('/');
@@ -245,7 +271,7 @@ export async function buildTreeBlock({ lectureRel, sec, lec, attrs }) {
   const blocks = [];
   const status = new Map();
   for (const rel of rels) {
-    const cur = await read(lectureRel, rel);
+    const cur = await read(curRoot, rel);
     const { text, lang } = displayText(rel, cur);
     const meta = [`data-file="${rel}"`];
     if (!baseFiles.has(rel)) {
@@ -277,7 +303,7 @@ export async function buildTreeBlock({ lectureRel, sec, lec, attrs }) {
   };
   const open = baseRel ? rels.filter((rel) => order(rel) < 2).sort((a, b) => minor(a) - minor(b) || order(a) - order(b))[0] : undefined;
 
-  const title = zipRootFor(sec, lec);
+  const title = label || (curRoot === lectureRel ? zipRootFor(sec, lec) : exampleZipRootOf(lectureRel));
   const out = [`::::editor{title="${title}" tree="true"${open ? ` open="${open}"` : ''}}`, ...blocks, '::::'];
 
   const currentSet = new Set(files);

@@ -6,12 +6,12 @@
  *
  * ── A. example 方式（静的ブラウザアプリ。`<lec>/example/index.html` を持つ）
  *   中身: example/ 配下すべて（作業ツリー直読み。git 追跡は問わない）。
- *   ZIP 内のルートフォルダは常に `game/`。どの節を解凍しても `game/` になるので、
- *   前の `game/` に上書き展開すればそのまま育てていける。
+ *   ZIP 内のルートフォルダは常に libs/naming.mjs の EXAMPLE_ZIP_ROOT（既定 `game/`。題材に合わせて変える）。
+ *   どの節を解凍しても同じ名前になるので、前の節のフォルダに上書き展開すればそのまま育てていける。
  *   加えて `example/assets/` を持つレクチャーは、素材だけの
  *   `<sec>-<lec>-assets.zip`（ルートフォルダは `assets/`）も出す。
  *
- * ── A'. Office マクロ系（`<lec>/example/vba/` か `example/gas/` を持ち、index.html は無い）
+ * ── A'. index.html の無い example/（Office マクロ系・設計書など）
  *   中身: example/ 配下すべて（data/*.xlsx・vba/*.bas・gas/*.gs）。
  *   ZIP 内のルートフォルダは `<lec>/`（節ごとに独立したフォルダとして展開する）。
  *   環境ごとの `<sec>-<lec>-excel.zip`（gas/ を除く）と `-sheets.zip`（vba/ を除く）も出す。
@@ -46,7 +46,7 @@ import iconv from 'iconv-lite';
 
 import { walkFiles } from './libs/fs-walk.mjs';
 import { lsProjectFiles } from './libs/git.mjs';
-import { listProjectLectures } from './libs/lectures.mjs';
+import { exampleZipRootOf, listProjectLectures } from './libs/lectures.mjs';
 import {
   assetsZipBasenameFor,
   exampleDirOf,
@@ -106,18 +106,10 @@ async function exists(abs) {
 // ---------------------------------------------------------------------------
 
 async function findExampleLectures() {
-  // 静的ブラウザ系は example/index.html、Office マクロ系は example/vba/ か example/gas/ が目印。
+  // example/ を持つ節はすべて配る（静的ブラウザ系・Office マクロ系・設計書など）。
   const dirs = new Set();
-  // このハンズオンでは openapi.yaml を持つ example/ も配る。
-  for (const pattern of [
-    'sections/*/*/example/index.html',
-    'sections/*/*/example/vba',
-    'sections/*/*/example/gas',
-    'sections/*/*/example/openapi.yaml',
-  ]) {
-    for await (const rel of glob(pattern, { cwd: ROOT })) {
-      dirs.add(rel.split(path.sep).slice(0, 3).join('/'));
-    }
+  for await (const rel of glob('sections/*/*/example', { cwd: ROOT })) {
+    dirs.add(rel.split(path.sep).slice(0, 3).join('/'));
   }
   return [...dirs].sort();
 }
@@ -127,10 +119,10 @@ async function zipExample(lectureRel) {
   const exampleAbs = path.join(ROOT, ...exampleDirOf(lectureRel).split('/'));
   const files = await walkFiles(exampleAbs, { ignoreDirs: IGNORE_DIRS, ignoreNames: IGNORE_NAMES });
   const outPath = path.join(DOWNLOADS_DIR, zipBasenameFor(sec, lec));
-  // 静的ブラウザ系は前の game/ に上書き展開して育てるのでルートは常に game/。
-  // Office マクロ系は節ごとに独立したフォルダとして配る。
+  // 静的ブラウザ系は前の節のフォルダに上書き展開して育てるのでルートは常に EXAMPLE_ZIP_ROOT。
+  // それ以外（Office マクロ系など）は節ごとに独立したフォルダとして配る（libs/lectures.mjs の exampleZipRootOf）。
   const isBrowserApp = await exists(path.join(exampleAbs, 'index.html'));
-  const rootDir = isBrowserApp ? 'game' : lec;
+  const rootDir = exampleZipRootOf(lectureRel);
   const count = await zipFiles(exampleAbs, files, outPath, rootDir);
   // Office マクロ系は、環境ごとの ZIP も出す（Excel は gas/ を、スプレッドシートは vba/ を入れない）。
   if (!isBrowserApp && files.some((f) => f.startsWith('vba/') || f.startsWith('gas/'))) {
@@ -144,7 +136,7 @@ async function zipExample(lectureRel) {
 
 /**
  * example/assets/ があれば、その中身だけの ZIP を作る。無ければ null。
- * 学習者は game/ の隣に展開するだけで assets/ が揃う。
+ * 学習者は展開してできる assets/ を EXAMPLE_ZIP_ROOT のフォルダの中に置く（::assets の文がそう案内する）。
  */
 async function zipExampleAssets(lectureRel) {
   const { sec, lec } = parseLectureRel(lectureRel);

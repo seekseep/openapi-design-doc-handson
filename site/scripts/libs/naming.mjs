@@ -49,6 +49,13 @@ export function zipBasenameFor(sec, lec) {
 }
 
 /**
+ * example 方式（静的ブラウザアプリ）の配布 ZIP の中のルートフォルダ名。題材に合わせて変える
+ * （ゲームなら `game`、URL 生成ツールなら `url-generator` など）。どの節の ZIP を展開しても同じ名前になるので、
+ * 前の節のフォルダに上書き展開して育てていける。::tree のエディタの題・`::assets` の「どこに置くか」の文にも使う。
+ */
+export const EXAMPLE_ZIP_ROOT = 'game';
+
+/**
  * project 方式の配布 ZIP の中のルートフォルダ名（`<sec>-<lec>`）。どの節の ZIP を展開しても名前がぶつからない。
  * ::tree のエディタの題にも使う。
  */
@@ -66,7 +73,9 @@ export function isLectureAsset(relToLecture) {
     relToLecture === 'LECTURE.md' ||
     relToLecture.startsWith('images/') ||
     relToLecture.startsWith('demos/') ||
-    relToLecture.startsWith('generated/')
+    relToLecture.startsWith('generated/') ||
+    // 本文の途中のデモに出す、完成の手前のコード（::::sheetdemo{stage="..."}。sheets.mjs の codeDirFor）
+    relToLecture.startsWith('stages/')
   );
 }
 

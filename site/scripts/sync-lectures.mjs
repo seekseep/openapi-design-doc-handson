@@ -30,7 +30,7 @@ import {
   parseLectureOrder,
   stripLeadingH1,
 } from './libs/markdown.mjs';
-import { previousProjectLecture } from './libs/lectures.mjs';
+import { isProjectLecture, previousProjectLecture } from './libs/lectures.mjs';
 import { downloadUrlFor, parseLectureRel } from './libs/naming.mjs';
 import { DOCS_DIR, PUBLIC_DIR, REPO_SUBDIR, ROOT } from './libs/paths.mjs';
 import { expandSentinels } from './libs/sentinels.mjs';
@@ -43,24 +43,13 @@ const PUBLISH_FLAG = 'docs';
  * naming.mjs の命名規約 (<sec>-<lec>.zip) を build-downloads.mjs と共有する。
  * 本文中に手書きした `./project.zip` リンクを transformLinks でこの URL に差し替えるために使う。
  *
- * build-downloads.mjs は project 方式 (package.json) と example 方式 (example/index.html) の
- * どちらにも ZIP を出すので、両方を対象にする。
+ * build-downloads.mjs は、プロジェクトを持つ節（libs/lectures.mjs の isProjectLecture。package.json・
+ * compose.yaml・apps/・example/ のどれか）すべてに ZIP を出すので、同じ判定を使う。
  */
-// このハンズオンでは openapi.yaml を持つ example/ も ZIP を配る（build-downloads.mjs と合わせる）。
-const ZIP_MARKERS = ['package.json', 'example/index.html', 'example/vba', 'example/gas', 'example/openapi.yaml'];
-
 async function resolveDownloadUrl(sourceDir, base) {
   const parsed = parseLectureRel(sourceDir);
   if (!parsed) return null;
-  for (const marker of ZIP_MARKERS) {
-    try {
-      await stat(path.join(ROOT, sourceDir, ...marker.split('/')));
-      return downloadUrlFor(base, parsed.sec, parsed.lec);
-    } catch (e) {
-      if (e.code !== 'ENOENT') throw e;
-    }
-  }
-  return null;
+  return isProjectLecture(sourceDir) ? downloadUrlFor(base, parsed.sec, parsed.lec) : null;
 }
 
 /**
