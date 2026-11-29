@@ -26,7 +26,10 @@
  *   ::preview{height="220"}        iframe の高さ（px）を上書きする（既定は CSS の 480px）。
  *   ::preview[キャプション]{...}    figcaption を付けられる。
  *
- *   ::::sheetdemo / ::sheetcode … スプレッドシートの表示。書き方は sheets.mjs を参照。
+ *   ::::sheetdemo / ::::formulademo / ::sheetcode … スプレッドシートの表示。書き方は sheets.mjs を参照。
+ *   ::::debugdemo … デバッガーの操作を 1 手ずつ見せる（Office マクロ系）。書き方は debugdemo.mjs を参照。
+ *   ::diff{file="..."} / ::tree … 前の節との差分・この節のディレクトリツリー。project-diff.mjs を参照。
+ *                       ::tree[見出し] でエディタのヘッダの文言を、from="none" で比べる相手なしを指定できる。
  *
  * 生成物: エディタは `::::editor{...}` コンテナ（remark-editor.mjs が <section class="editor">
  * に変換）＋コードフェンス。プレビューは生 HTML の <figure><iframe></figure>。
@@ -37,18 +40,23 @@ import path from 'node:path';
 
 import { walkFiles } from './fs-walk.mjs';
 import { ROOT } from './paths.mjs';
-import { assetsDownloadUrlFor, downloadUrlFor, previewUrlFor } from './naming.mjs';
+import { EXAMPLE_ZIP_ROOT, assetsDownloadUrlFor, downloadUrlFor, previewUrlFor } from './naming.mjs';
+import { buildDiffBlock, buildTreeBlock } from './project-diff.mjs';
 import { expandSheetSentinels } from './sheets.mjs';
+import { expandDebugSentinels } from './debugdemo.mjs';
 
 const CODEVIEW_RE = /^::codeview(?:\[([^\]]*)\])?(?:\{([^}]*)\})?\s*$/;
 const PREVIEW_RE = /^::preview(?:\[([^\]]*)\])?(?:\{([^}]*)\})?\s*$/;
+const DIFF_RE = /^::diff(?:\[([^\]]*)\])?(?:\{([^}]*)\})?\s*$/;
+const TREE_RE = /^::tree(?:\[([^\]]*)\])?(?:\{([^}]*)\})?\s*$/;
 const ASSETS_RE = /^::assets(?:\[([^\]]*)\])?(?:\{([^}]*)\})?\s*$/;
 
 // ::codeview{path="..."} の既定値。ここだけが配布 ZIP を持つ。
 const EXAMPLE_DIR = 'example';
 
 const IGNORE_DIRS = new Set(['node_modules', '.git']);
-const IGNORE_NAMES = new Set(['.DS_Store', 'package-lock.json']);
+// ロックファイルは長いだけで学習者が書くものではないので、::codeview には出さない（ZIP には入る）。
+const IGNORE_NAMES = new Set(['.DS_Store', 'package-lock.json', 'pnpm-lock.yaml']);
 
 // エディタに全文表示する（＝学習者が書く）コードの拡張子。
 const CODE_EXT = new Map([
@@ -59,17 +67,21 @@ const CODE_EXT = new Map([
   ['.js', 'js'],
   ['.css', 'css'],
   ['.json', 'json'],
-  // このハンズオンの題材: OpenAPI（YAML）と TypeScript
-  ['.yaml', 'yaml'],
   ['.ts', 'ts'],
+  ['.yaml', 'yaml'],
+  ['.yml', 'yaml'],
 ]);
 
-// ファイル一覧の並び順。Excel が主なので vba/ を先、gas/ を後に寄せる。残りは名前順。
+// ファイル一覧の並び順。入口の index.html・main.js を先頭に、Excel が主なので vba/ を先、gas/ を後に寄せる。
+// 残りは名前順。
+const PRIORITY_FILES = ['index.html', 'main.js'];
 const PRIORITY_DIRS = ['vba/', 'gas/'];
 
 function rank(rel) {
+  const f = PRIORITY_FILES.indexOf(rel);
+  if (f !== -1) return f;
   const i = PRIORITY_DIRS.findIndex((dir) => rel.startsWith(dir));
-  return i === -1 ? PRIORITY_DIRS.length : i;
+  return PRIORITY_FILES.length + (i === -1 ? PRIORITY_DIRS.length : i);
 }
 
 function sortFiles(rels) {
@@ -152,6 +164,7 @@ async function buildAssetsBlock({ exampleAbs, sec, lec, base, label }) {
     `<span class="download-button__label">${label || '素材をダウンロード'}</span>` +
     `</a>` +
     `<p class="assets-download__files">中身（${files.length} ファイル）: ${list}` +
+    `<br />解凍してできる <code>assets/</code> を <code>${EXAMPLE_ZIP_ROOT}/</code> の中に置いてください。` +
     `</p>` +
     `</div>`
   );
@@ -189,7 +202,7 @@ export async function expandSentinels(body, { lectureAbsDir, sec, lec, base, whe
   const inLecture = Boolean(sec && lec);
   const where = inLecture ? `sections/${sec}/${lec}` : (label || 'docs');
   // レクチャー以外では、センチネルが1つも無ければ何もしない。
-  if (!inLecture && !/^::(codeview|preview|assets|::sheetdemo|sheetcode)\b/m.test(body)) return body;
+  if (!inLecture && !/^::(codeview|preview|assets|diff|tree|::sheetdemo|::formulademo|::debugdemo|sheetcode)\b/m.test(body)) return body;
   const exampleAbs = inLecture ? path.join(lectureAbsDir, EXAMPLE_DIR) : null;
   // `::::sheetdemo` / `::sheetcode`（スプレッドシート表示）は sheets.mjs で展開する。
   // レクチャー以外（概要ページなど）では、src="<sec>/<lec>" で指したレクチャーのブックを使う。
@@ -199,10 +212,57 @@ export async function expandSentinels(body, { lectureAbsDir, sec, lec, base, whe
     where,
     parseAttrs,
   });
+  // `::::debugdemo`（デバッガーの操作を 1 手ずつ見せる）は debugdemo.mjs で展開する。
+  body = await expandDebugSentinels(body, {
+    lectureAbsDir: inLecture ? lectureAbsDir : path.join(ROOT, 'sections', '_', '_'),
+    where,
+    parseAttrs,
+  });
 
   const lines = body.split('\n');
   const out = [];
+  // ::diff の見出しの深さを決めるため、直前の見出しの深さを覚えておく（コードブロックの中は数えない）。
+  let inFence = false;
+  let headingLevel = 1;
   for (const line of lines) {
+    if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+    if (!inFence) {
+      const h = line.match(/^(#{1,6})\s/);
+      if (h) headingLevel = h[1].length;
+    }
+    const df = line.match(DIFF_RE);
+    if (df) {
+      if (!inLecture) {
+        console.warn(`[sentinels] ::diff is only available in a LECTURE.md (${where}, skipped)`);
+        continue;
+      }
+      const block = await buildDiffBlock({
+        lectureRel: `sections/${sec}/${lec}`,
+        attrs: parseAttrs(df[2]),
+        label: df[1] ? df[1].trim() : '',
+        where,
+        headingLevel: Math.min(headingLevel + 1, 6),
+      });
+      if (block) out.push(block);
+      continue;
+    }
+    const tr = line.match(TREE_RE);
+    if (tr) {
+      if (!inLecture) {
+        console.warn(`[sentinels] ::tree is only available in a LECTURE.md (${where}, skipped)`);
+        continue;
+      }
+      const block = await buildTreeBlock({
+        lectureRel: `sections/${sec}/${lec}`,
+        sec,
+        lec,
+        attrs: parseAttrs(tr[2]),
+        label: tr[1] ? tr[1].trim() : '',
+      });
+      if (block) out.push(block);
+      else console.warn(`[sentinels] ::tree but no project files in ${where} (skipped)`);
+      continue;
+    }
     const cv = line.match(CODEVIEW_RE);
     if (cv) {
       if (!inLecture) {

@@ -23,10 +23,14 @@
   display: block !important;
 }
 
-/* `::codeview` のパネルでは、選んでいる環境のファイルだけを一覧に出す。
+/* `::codeview` と `::tree` のパネルでは、選んでいる環境のファイルとフォルダだけを一覧に出す。
    開くファイルの切り替えは platform-client.js の syncEditors が受け持つ。 */
 :root:not([data-platform='sheets']) .editor__file[data-file^='gas/'],
-:root[data-platform='sheets'] .editor__file[data-file^='vba/'] {
+:root:not([data-platform='sheets']) .editor__dir[data-dir='gas'],
+:root:not([data-platform='sheets']) .editor__dir[data-dir^='gas/'],
+:root[data-platform='sheets'] .editor__file[data-file^='vba/'],
+:root[data-platform='sheets'] .editor__dir[data-dir='vba'],
+:root[data-platform='sheets'] .editor__dir[data-dir^='vba/'] {
   display: none;
 }
 

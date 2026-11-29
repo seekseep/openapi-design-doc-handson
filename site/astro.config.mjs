@@ -13,6 +13,7 @@ import remarkCode from './src/plugins/remark-code.mjs';
 import remarkFaq from './src/plugins/remark-faq.mjs';
 import remarkPlatform from './src/plugins/remark-platform.mjs';
 import remarkSheetcode from './src/plugins/remark-sheetcode.mjs';
+import remarkCards from './src/plugins/remark-cards.mjs';
 import ecLineNumbers from './src/plugins/ec-line-numbers.mjs';
 import lectureSync from './src/integrations/lecture-sync.mjs';
 
@@ -53,6 +54,12 @@ const sheetClient = readFileSync(
   'utf8',
 );
 
+// `::::debugdemo` のデバッガーの操作（1 手ずつ進める）の client。全ページに inline 注入。
+const debugClient = readFileSync(
+  fileURLToPath(new URL('./src/scripts/debug-client.js', import.meta.url)),
+  'utf8',
+);
+
 // `::preview` のライブプレビュー再読み込みボタンの client。全ページに inline 注入。
 const previewClient = readFileSync(
   fileURLToPath(new URL('./src/scripts/preview-client.js', import.meta.url)),
@@ -89,6 +96,8 @@ function calloutIntegration() {
         config.markdown.processor?.options.remarkPlugins.push(remarkPlatform);
         // `::::sheetcode`（sync 時に `::sheetcode` から生成）をコードとシートの横並びに変換。
         config.markdown.processor?.options.remarkPlugins.push(remarkSheetcode);
+        // `::::cards` / `:::card` を、カード全体が 1 つのリンクのカード一覧に変換（コラムの一覧など）。名前衝突なし。
+        config.markdown.processor?.options.remarkPlugins.push(remarkCards);
       },
     },
   };
@@ -130,6 +139,9 @@ export default defineConfig({
         './src/styles/faq.css',
         './src/styles/platform.css',
         './src/styles/sheet.css',
+        './src/styles/gbrowser.css',
+        './src/styles/debug.css',
+        './src/styles/cards.css',
       ],
       // `:::code` が付けた startLineNumber / startNewLineNumber を読んで
       // ガターに行番号を出す自作プラグイン。それ以外のコードブロックには何もしない。
@@ -149,6 +161,8 @@ export default defineConfig({
         { tag: 'script', content: platformClient },
         // `::::sheetdemo` / `::sheetcode` のシート表示の client。
         { tag: 'script', content: sheetClient },
+        // `::::debugdemo` のデバッガーの操作の client。
+        { tag: 'script', content: debugClient },
       ],
       defaultLocale: 'root',
       locales: {

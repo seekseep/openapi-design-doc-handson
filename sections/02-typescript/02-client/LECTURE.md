@@ -95,7 +95,13 @@ src/client.ts(58,38): error TS2339: Property 'title' does not exist on type '{ n
 
 設計書を作り直すのと同じ手順（YAML を直す → 作り直す）で、コードの食い違いも見つかります。設計書・型・コードの 3 つが、1 つの YAML でつながりました。
 
-::codeview[このステップのプロジェクト]{defaultFile="src/client.ts"}
+## この節を終えたときのディレクトリ
+
+::tree
+
+:::download
+[この節を終えたときのファイル](./project.zip)
+:::
 
 :::faq
 

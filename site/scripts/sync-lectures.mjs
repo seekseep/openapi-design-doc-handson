@@ -30,7 +30,8 @@ import {
   parseLectureOrder,
   stripLeadingH1,
 } from './libs/markdown.mjs';
-import { downloadUrlFor, parseLectureRel, startZipBasenameFor } from './libs/naming.mjs';
+import { isProjectLecture, previousProjectLecture } from './libs/lectures.mjs';
+import { downloadUrlFor, parseLectureRel } from './libs/naming.mjs';
 import { DOCS_DIR, PUBLIC_DIR, REPO_SUBDIR, ROOT } from './libs/paths.mjs';
 import { expandSentinels } from './libs/sentinels.mjs';
 
@@ -42,49 +43,24 @@ const PUBLISH_FLAG = 'docs';
  * naming.mjs の命名規約 (<sec>-<lec>.zip) を build-downloads.mjs と共有する。
  * 本文中に手書きした `./project.zip` リンクを transformLinks でこの URL に差し替えるために使う。
  *
- * build-downloads.mjs は project 方式 (package.json) と example 方式 (example/index.html) の
- * どちらにも ZIP を出すので、両方を対象にする。
+ * build-downloads.mjs は、プロジェクトを持つ節（libs/lectures.mjs の isProjectLecture。package.json・
+ * compose.yaml・apps/・example/ のどれか）すべてに ZIP を出すので、同じ判定を使う。
  */
-// このハンズオンでは openapi.yaml を持つ example/ も ZIP を配る（build-downloads.mjs と合わせる）。
-const ZIP_MARKERS = ['package.json', 'example/index.html', 'example/vba', 'example/gas', 'example/openapi.yaml'];
-
 async function resolveDownloadUrl(sourceDir, base) {
   const parsed = parseLectureRel(sourceDir);
   if (!parsed) return null;
-  for (const marker of ZIP_MARKERS) {
-    try {
-      await stat(path.join(ROOT, sourceDir, ...marker.split('/')));
-      return downloadUrlFor(base, parsed.sec, parsed.lec);
-    } catch (e) {
-      if (e.code !== 'ENOENT') throw e;
-    }
-  }
-  return null;
+  return isProjectLecture(sourceDir) ? downloadUrlFor(base, parsed.sec, parsed.lec) : null;
 }
 
 /**
- * 本文の `./start.zip`（その節を始める状態）の差し替え先。
- * 同じ章に前の節（example/ を持つもの）があれば、その節を終えた状態の ZIP。
- * 章の最初の節なら、練習用ブックだけの `<sec>-<lec>-start.zip`（build-downloads.mjs が作る）。
+ * 本文の `./start.zip`（その節を始める状態）の差し替え先。前の節を終えた状態の ZIP。
+ * 前の節（libs/lectures.mjs の previousProjectLecture）が無いか、ZIP を持たなければ null
+ * （`./start.zip` は書き換えずに残る）。
  */
 async function resolveStartUrl(sourceDir, base) {
-  const parsed = parseLectureRel(sourceDir);
-  if (!parsed) return null;
-  const secAbs = path.join(ROOT, 'sections', parsed.sec);
-  const siblings = (await readdir(secAbs, { withFileTypes: true }))
-    .filter((d) => d.isDirectory() && /^\d\d-/.test(d.name))
-    .map((d) => d.name)
-    .sort();
-  const i = siblings.indexOf(parsed.lec);
-  for (let j = i - 1; j >= 0; j--) {
-    try {
-      await stat(path.join(secAbs, siblings[j], 'example'));
-      return downloadUrlFor(base, parsed.sec, siblings[j]);
-    } catch (e) {
-      if (e.code !== 'ENOENT') throw e;
-    }
-  }
-  return `${base}/downloads/${startZipBasenameFor(parsed.sec, parsed.lec)}`;
+  if (!parseLectureRel(sourceDir)) return null;
+  const prev = previousProjectLecture(sourceDir);
+  return prev ? resolveDownloadUrl(prev, base) : null;
 }
 
 async function syncFile({
@@ -107,7 +83,7 @@ async function syncFile({
   const title = srcFm.title || '名称不明';
   const description = srcFm.description || extractDescription(bodyAfterFm);
   const downloadUrl = await resolveDownloadUrl(sourceDir, config.base);
-  const startUrl = downloadUrl ? await resolveStartUrl(sourceDir, config.base) : null;
+  const startUrl = await resolveStartUrl(sourceDir, config.base);
   let body = transformLinks(stripLeadingH1(bodyAfterFm), {
     sourceDir,
     sourceSiteUrl,
