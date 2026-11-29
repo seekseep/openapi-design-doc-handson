@@ -27,6 +27,7 @@
  *   ::preview[キャプション]{...}    figcaption を付けられる。
  *
  *   ::::sheetdemo / ::sheetcode … スプレッドシートの表示。書き方は sheets.mjs を参照。
+ *   ::diff{file="..."} / ::tree … 前の節との差分・この節のディレクトリツリー。project-diff.mjs を参照。
  *
  * 生成物: エディタは `::::editor{...}` コンテナ（remark-editor.mjs が <section class="editor">
  * に変換）＋コードフェンス。プレビューは生 HTML の <figure><iframe></figure>。
@@ -38,10 +39,13 @@ import path from 'node:path';
 import { walkFiles } from './fs-walk.mjs';
 import { ROOT } from './paths.mjs';
 import { assetsDownloadUrlFor, downloadUrlFor, previewUrlFor } from './naming.mjs';
+import { buildDiffBlock, buildTreeBlock } from './project-diff.mjs';
 import { expandSheetSentinels } from './sheets.mjs';
 
 const CODEVIEW_RE = /^::codeview(?:\[([^\]]*)\])?(?:\{([^}]*)\})?\s*$/;
 const PREVIEW_RE = /^::preview(?:\[([^\]]*)\])?(?:\{([^}]*)\})?\s*$/;
+const DIFF_RE = /^::diff(?:\[([^\]]*)\])?(?:\{([^}]*)\})?\s*$/;
+const TREE_RE = /^::tree(?:\[([^\]]*)\])?(?:\{([^}]*)\})?\s*$/;
 const ASSETS_RE = /^::assets(?:\[([^\]]*)\])?(?:\{([^}]*)\})?\s*$/;
 
 // ::codeview{path="..."} の既定値。ここだけが配布 ZIP を持つ。
@@ -189,7 +193,7 @@ export async function expandSentinels(body, { lectureAbsDir, sec, lec, base, whe
   const inLecture = Boolean(sec && lec);
   const where = inLecture ? `sections/${sec}/${lec}` : (label || 'docs');
   // レクチャー以外では、センチネルが1つも無ければ何もしない。
-  if (!inLecture && !/^::(codeview|preview|assets|::sheetdemo|sheetcode)\b/m.test(body)) return body;
+  if (!inLecture && !/^::(codeview|preview|assets|diff|tree|::sheetdemo|sheetcode)\b/m.test(body)) return body;
   const exampleAbs = inLecture ? path.join(lectureAbsDir, EXAMPLE_DIR) : null;
   // `::::sheetdemo` / `::sheetcode`（スプレッドシート表示）は sheets.mjs で展開する。
   // レクチャー以外（概要ページなど）では、src="<sec>/<lec>" で指したレクチャーのブックを使う。
@@ -202,7 +206,42 @@ export async function expandSentinels(body, { lectureAbsDir, sec, lec, base, whe
 
   const lines = body.split('\n');
   const out = [];
+  // ::diff の見出しの深さを決めるため、直前の見出しの深さを覚えておく（コードブロックの中は数えない）。
+  let inFence = false;
+  let headingLevel = 1;
   for (const line of lines) {
+    if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+    if (!inFence) {
+      const h = line.match(/^(#{1,6})\s/);
+      if (h) headingLevel = h[1].length;
+    }
+    const df = line.match(DIFF_RE);
+    if (df) {
+      if (!inLecture) {
+        console.warn(`[sentinels] ::diff is only available in a LECTURE.md (${where}, skipped)`);
+        continue;
+      }
+      const block = await buildDiffBlock({
+        lectureRel: `sections/${sec}/${lec}`,
+        attrs: parseAttrs(df[2]),
+        label: df[1] ? df[1].trim() : '',
+        where,
+        headingLevel: Math.min(headingLevel + 1, 6),
+      });
+      if (block) out.push(block);
+      continue;
+    }
+    const tr = line.match(TREE_RE);
+    if (tr) {
+      if (!inLecture) {
+        console.warn(`[sentinels] ::tree is only available in a LECTURE.md (${where}, skipped)`);
+        continue;
+      }
+      const block = await buildTreeBlock({ lectureRel: `sections/${sec}/${lec}`, sec, lec, attrs: parseAttrs(tr[2]) });
+      if (block) out.push(block);
+      else console.warn(`[sentinels] ::tree but no project files in ${where} (skipped)`);
+      continue;
+    }
     const cv = line.match(CODEVIEW_RE);
     if (cv) {
       if (!inLecture) {

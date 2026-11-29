@@ -79,7 +79,13 @@ TaskPatch: {
 
 YAML を直したら `npm run gen:ts` をもう一度実行します。`api.d.ts` は毎回まるごと作り直されるので、このファイルは手で直さないでください。
 
-::codeview[このステップのプロジェクト]{defaultFile="package.json"}
+## この節を終えたときのディレクトリ
+
+::tree
+
+:::download
+[この節を終えたときのファイル](./project.zip)
+:::
 
 :::faq
 

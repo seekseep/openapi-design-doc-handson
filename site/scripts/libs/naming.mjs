@@ -49,19 +49,38 @@ export function zipBasenameFor(sec, lec) {
 }
 
 /**
+ * project 方式の配布 ZIP の中のルートフォルダ名（`<sec>-<lec>`）。どの節の ZIP を展開しても名前がぶつからない。
+ * ::tree のエディタの題にも使う。
+ */
+export function zipRootFor(sec, lec) {
+  return `${sec}-${lec}`;
+}
+
+/**
+ * 教材ファイルかどうか（レクチャー相対パス）。project 方式の ZIP・::tree・::diff の対象から外す。
+ * generated/ は ::diff{base="generated"} の比べる相手（コマンドが作った直後のファイル）。
+ * README.md はレクチャーの説明なので ZIP には入れるが、ツリーには出さない（isTreeHidden）。
+ */
+export function isLectureAsset(relToLecture) {
+  return (
+    relToLecture === 'LECTURE.md' ||
+    relToLecture.startsWith('images/') ||
+    relToLecture.startsWith('demos/') ||
+    relToLecture.startsWith('generated/')
+  );
+}
+
+/** ::tree に出さないファイル（教材ファイルとレクチャー直下の README.md）。 */
+export function isTreeHidden(relToLecture) {
+  return isLectureAsset(relToLecture) || relToLecture === 'README.md';
+}
+
+/**
  * 環境ごとの配布 ZIP のファイル名（`<sec>-<lec>-excel.zip` / `<sec>-<lec>-sheets.zip`）。
  * Office マクロ系で、Excel には vba/、スプレッドシートには gas/ だけを入れる。
  */
 export function platformZipBasenameFor(sec, lec, platform) {
   return `${sec}-${lec}-${platform}.zip`;
-}
-
-/**
- * 節を始める状態の ZIP のファイル名（`<sec>-<lec>-start.zip`）。章の最初の節にだけ作る
- * （練習用ブックだけを入れる）。2 つ目以降の節は、前の節を終えた状態の ZIP がそのまま始める状態になる。
- */
-export function startZipBasenameFor(sec, lec) {
-  return `${sec}-${lec}-start.zip`;
 }
 
 /** サイト上の配布 ZIP への URL（`<base>/downloads/<sec>-<lec>.zip`）。 */
