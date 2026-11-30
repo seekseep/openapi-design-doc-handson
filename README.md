@@ -39,6 +39,6 @@ API の仕様を **OpenAPI（YAML）1 つ** にまとめ、そこから Excel �
 
 <https://seekseep.github.io/openapi-design-doc-handson/>
 
-## 過去のハンズオン
+## その他のハンズオン
 
-これまでに作ったハンズオンの一覧は [過去のハンズオン](./sections/PAST-HANDSON.md) にあります。
+これまでに作ったハンズオンの一覧は [その他のハンズオン](./sections/PAST-HANDSON.md) にあります。
