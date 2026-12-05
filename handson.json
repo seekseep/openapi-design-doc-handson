@@ -1,7 +1,9 @@
 {
   "title": "OpenAPI から詳細設計書を作るハンズオン",
   "description": "OpenAPI（YAML）1 つから、Excel の詳細設計書と TypeScript の型を作る",
-  "category": "backend",
+  "category": "system",
+  "level": 2,
+  "audience": "API の設計書づくりを楽にしたい開発者",
   "tags": [],
   "publishedAt": "2026-11-13",
   "visibility": "public",
