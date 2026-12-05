@@ -177,8 +177,6 @@ export default defineConfig({
         { label: '準備', items: [{ autogenerate: { directory: '00-setup' } }] },
         { label: '01. 詳細設計書を作る', items: [{ autogenerate: { directory: '01-design-doc' } }] },
         { label: '02. TypeScript の型を作る', items: [{ autogenerate: { directory: '02-typescript' } }] },
-        // その他のハンズオンの一覧（sections/PAST-HANDSON.md）。セクションを足したら、この上に足す。
-        { label: 'その他のハンズオン', link: '/past-handson/' },
       ],
       editLink: {
         baseUrl: `${repoUrl}/edit/main/`,
