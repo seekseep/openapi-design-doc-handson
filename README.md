@@ -41,4 +41,4 @@ API の仕様を **OpenAPI（YAML）1 つ** にまとめ、そこから Excel �
 
 ## その他のハンズオン
 
-これまでに作ったハンズオンの一覧は [その他のハンズオン](./sections/PAST-HANDSON.md) にあります。
+ほかのハンズオンは、まとめサイト **[ハンズ音頭](https://handsondo.dev/)** で探せます。
