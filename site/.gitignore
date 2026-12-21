@@ -4,13 +4,13 @@ dist/
 .astro/
 # dependencies
 node_modules/
-# generated docs pages (sync-lectures.mjs writes here)
+# generated docs pages (handson-kit writes here)
 src/content/docs/
-# generated project ZIPs (build-downloads.mjs writes here)
+# generated project ZIPs (handson-kit writes here)
 public/downloads/
-# generated live previews (build-previews.mjs writes here)
+# generated live previews (handson-kit writes here)
 public/preview/
-# generated lecture images (sync-lectures.mjs copies from sections/**/images)
+# generated lecture images (handson-kit copies from sections/**/images)
 public/[0-9][0-9]-*/
 # misc
 .DS_Store

@@ -23,7 +23,7 @@ site/dist/
 site/.astro/
 site/src/content/docs/
 
-# 生成物: 各レクチャーのプロジェクト ZIP（build-downloads.mjs）
+# 生成物: 各レクチャーのプロジェクト ZIP
 site/public/downloads/
 
 # Excel の一時ファイルと、取り込み時の自動バックアップ
